@@ -1,0 +1,170 @@
+@page "/listings"
+@inject IListingService ListingService
+@inject LocalisationService Loc
+@implements IDisposable
+
+<PageTitle>@Loc.Browse – SomaAfrika</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0">@Loc.Browse</h2>
+    <AuthorizeView>
+        <Authorized>
+            <a href="/listings/create" class="btn btn-soma-accent">
+                <i class="bi bi-plus-lg me-1"></i>@Loc.PostListing
+            </a>
+        </Authorized>
+    </AuthorizeView>
+</div>
+
+<!-- Filter bar -->
+<div class="card mb-4 shadow-sm">
+    <div class="card-body">
+        <div class="row g-3 align-items-end">
+            <div class="col-12 col-md-4">
+                <label class="form-label fw-semibold">@Loc.Search</label>
+                <div class="input-group">
+                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                    <input class="form-control" @bind="_filter.SearchTerm" @bind:event="oninput"
+                           @onkeydown="OnSearchKeyDown"
+                           placeholder="@Loc.T("Title, author, ISBN, course…","Isihloko, umbhali, ISBN…")" />
+                </div>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label fw-semibold">Min @Loc.Price (R)</label>
+                <input type="number" class="form-control" @bind="_filter.MinPrice" min="0" />
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label fw-semibold">Max @Loc.Price (R)</label>
+                <input type="number" class="form-control" @bind="_filter.MaxPrice" min="0" />
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label fw-semibold">@Loc.Condition</label>
+                <select class="form-select" @bind="_conditionStr">
+                    <option value="">@Loc.T("Any","Noma ini")</option>
+                    @foreach (var c in Enum.GetValues<BookCondition>())
+                    {
+                        <option value="@c">@c</option>
+                    }
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label fw-semibold">Sort</label>
+                <select class="form-select" @bind="_filter.SortBy">
+                    <option value="newest">Newest</option>
+                    <option value="price_asc">Price ↑</option>
+                    <option value="price_desc">Price ↓</option>
+                </select>
+            </div>
+            <div class="col-12 col-md-auto d-flex gap-2">
+                <button class="btn btn-primary" @onclick="Search">
+                    <i class="bi bi-funnel me-1"></i>@Loc.Filter
+                </button>
+                <button class="btn btn-outline-secondary" @onclick="Reset">Reset</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (_loading)
+{
+    <div class="text-center py-5">
+        <div class="spinner-border text-primary"></div>
+    </div>
+}
+else if (!_result.Items.Any())
+{
+    <div class="alert alert-info text-center">
+        <i class="bi bi-inbox me-2"></i>
+        @Loc.T("No listings found. Try adjusting your filters.", "Azikho izindawo. Zama ukuguqula izihlungi zakho.")
+    </div>
+}
+else
+{
+    <p class="text-muted mb-3">
+        @Loc.T($"Showing {_result.Items.Count} of {_result.TotalCount} listings",
+               $"Kuboniswa {_result.Items.Count} ku-{_result.TotalCount}")
+    </p>
+
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-4">
+        @foreach (var listing in _result.Items)
+        {
+            <div class="col">
+                <ListingCard Listing="listing" />
+            </div>
+        }
+    </div>
+
+    <!-- Pagination -->
+    @if (_result.TotalPages > 1)
+    {
+        <nav class="mt-4 d-flex justify-content-center">
+            <ul class="pagination">
+                @{
+                    var prevClass = _result.Page <= 1 ? "page-item disabled" : "page-item";
+                    var nextClass = _result.Page >= _result.TotalPages ? "page-item disabled" : "page-item";
+                }
+                <li class="@prevClass">
+                    <button class="page-link" @onclick="() => GoToPage(_result.Page - 1)">&#8249;</button>
+                </li>
+                @for (int p = 1; p <= _result.TotalPages; p++)
+                {
+                    var pg = p;
+                    var pgClass = pg == _result.Page ? "page-item active" : "page-item";
+                    <li class="@pgClass">
+                        <button class="page-link" @onclick="() => GoToPage(pg)">@pg</button>
+                    </li>
+                }
+                <li class="@nextClass">
+                    <button class="page-link" @onclick="() => GoToPage(_result.Page + 1)">&#8250;</button>
+                </li>
+            </ul>
+        </nav>
+    }
+}
+
+@code {
+    private ListingFilterDto _filter = new();
+    private PagedResult<TextbookListing> _result = new();
+    private bool _loading = true;
+    private string _conditionStr = "";
+
+    protected override void OnInitialized()
+    {
+        Loc.OnLanguageChanged += StateHasChanged;
+    }
+
+    protected override async Task OnInitializedAsync() => await Search();
+
+    private async Task Search()
+    {
+        _loading = true;
+        _filter.Page = 1;
+        _filter.Condition = string.IsNullOrEmpty(_conditionStr)
+            ? null
+            : Enum.Parse<BookCondition>(_conditionStr);
+        _result = await ListingService.GetListingsAsync(_filter);
+        _loading = false;
+    }
+
+    private async Task GoToPage(int page)
+    {
+        _filter.Page = page;
+        _loading = true;
+        _result = await ListingService.GetListingsAsync(_filter);
+        _loading = false;
+    }
+
+    private async Task Reset()
+    {
+        _filter = new();
+        _conditionStr = "";
+        await Search();
+    }
+
+    private async Task OnSearchKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await Search();
+    }
+
+    public void Dispose() => Loc.OnLanguageChanged -= StateHasChanged;
+}

@@ -1,0 +1,99 @@
+@page "/login"
+@inject SignInManager<ApplicationUser> SignInManager
+@inject NavigationManager Nav
+
+<PageTitle>Login – SomaShare</PageTitle>
+
+<div class="row justify-content-center">
+    <div class="col-12 col-md-6 col-lg-4">
+        <div class="card shadow-sm p-4 mt-5">
+            <h2 class="fw-bold text-center mb-1">Welcome Back</h2>
+            <p class="text-center text-muted mb-4">Log in to your Soma Afrika account</p>
+
+            @if (!string.IsNullOrEmpty(_error))
+            {
+                <div class="alert alert-danger">@_error</div>
+            }
+
+            <EditForm Model="_model" OnValidSubmit="Submit">
+                <DataAnnotationsValidator />
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Email</label>
+                    <InputText class="form-control" @bind-Value="_model.Email" type="email" />
+                    <ValidationMessage For="() => _model.Email" />
+                </div>
+                <div class="mb-4">
+                    <label class="form-label fw-semibold">Password</label>
+                    <InputText class="form-control" @bind-Value="_model.Password" type="password" />
+                    <ValidationMessage For="() => _model.Password" />
+                </div>
+
+                <div class="mb-3 form-check">
+                    <InputCheckbox class="form-check-input" @bind-Value="_model.RememberMe" id="remember" />
+                    <label class="form-check-label" for="remember">Remember me</label>
+                </div>
+
+                <button type="submit" class="btn btn-soma-accent w-100 py-2" disabled="@_submitting">
+                    @if (_submitting) { <span class="spinner-border spinner-border-sm me-2"></span> }
+                    Log In
+                </button>
+            </EditForm>
+
+            <hr />
+            <p class="text-center mb-0">
+                No account? <a href="/register">Register here</a>
+            </p>
+            <div class="mt-3 p-3 bg-light rounded small">
+                <strong>Demo accounts:</strong><br />
+                admin@somashare.ac.za / Admin@1234!<br />
+                seller@wits.ac.za / Seller@1234!<br />
+                buyer@wits.ac.za / Buyer@1234!
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private LoginModel _model = new();
+    private bool _submitting;
+    private string? _error;
+
+    private async Task Submit()
+    {
+        _submitting = true;
+        _error = null;
+        try
+        {
+            var result = await SignInManager.PasswordSignInAsync(
+                _model.Email, _model.Password, _model.RememberMe, lockoutOnFailure: false);
+
+            if (result.Succeeded)
+                Nav.NavigateTo("/dashboard", forceLoad: true);
+            else if (result.IsLockedOut)
+                _error = "Your account has been suspended. Please contact support.";
+            else
+                _error = "Invalid email or password. Please try again.";
+        }
+        catch (Exception)
+        {
+            _error = "An error occurred during login. Please try again.";
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+
+    private class LoginModel
+    {
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.EmailAddress]
+        public string Email { get; set; } = "";
+
+        [System.ComponentModel.DataAnnotations.Required]
+        public string Password { get; set; } = "";
+
+        public bool RememberMe { get; set; }
+    }
+}

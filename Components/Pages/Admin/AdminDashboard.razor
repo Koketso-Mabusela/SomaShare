@@ -1,0 +1,298 @@
+@page "/admin"
+@attribute [Authorize(Roles = "Admin")]
+@inject IAdminService AdminService
+@inject NavigationManager Nav
+
+<PageTitle>Admin Dashboard – SomaShare</PageTitle>
+
+<div class="d-flex align-items-center mb-4 gap-3">
+    <h2 class="fw-bold mb-0">
+        <i class="bi bi-shield-check me-2 text-soma-accent"></i>Admin Dashboard
+    </h2>
+    <span class="badge bg-danger ms-auto">@_summary?.PendingFlags flags pending review</span>
+</div>
+
+@if (_summary == null)
+{
+    <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+}
+else
+{
+    <!-- Stats -->
+    <div class="row g-3 mb-5">
+        <div class="col-6 col-md-3">
+            <div class="stat-card">
+                <div class="stat-number">@_summary.TotalUsers</div>
+                <small class="text-muted">Total Users</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="stat-card">
+                <div class="stat-number">@_summary.TotalListings</div>
+                <small class="text-muted">Active Listings</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="stat-card">
+                <div class="stat-number text-danger">@_summary.PendingFlags</div>
+                <small class="text-muted">Flags to Review</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="stat-card">
+                <div class="stat-number text-success">@_summary.CompletedTransactions</div>
+                <small class="text-muted">Completed Transactions</small>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabs — use single-quoted class to allow inner double-quoted C# strings -->
+    <ul class="nav nav-tabs mb-4">
+        <li class="nav-item">
+            <button class='nav-link @(_activeTab == "Flag Queue" ? "active" : "")'
+                    @onclick='() => SetTab("Flag Queue")'>
+                Flag Queue @(_summary.PendingFlags > 0 ? $"({_summary.PendingFlags})" : "")
+            </button>
+        </li>
+        <li class="nav-item">
+            <button class='nav-link @(_activeTab == "Listings" ? "active" : "")'
+                    @onclick='() => SetTab("Listings")'>
+                Listings
+            </button>
+        </li>
+        <li class="nav-item">
+            <button class='nav-link @(_activeTab == "Users" ? "active" : "")'
+                    @onclick='() => SetTab("Users")'>
+                Users
+            </button>
+        </li>
+    </ul>
+
+    @if (!string.IsNullOrEmpty(_message))
+    {
+        <div class="alert alert-success">@_message</div>
+    }
+
+    <!-- FLAG QUEUE -->
+    @if (_activeTab == "Flag Queue")
+    {
+        @if (!_summary.PendingFlagQueue.Any())
+        {
+            <div class="alert alert-success">
+                <i class="bi bi-check-circle me-2"></i>No pending flags. All clear!
+            </div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Type</th><th>Target</th><th>Reason</th>
+                            <th>Reported By</th><th>Date</th><th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var f in _summary.PendingFlagQueue)
+                        {
+                            <tr>
+                                <td>
+                                    <span class='badge @(f.FlagType == FlagType.Listing ? "bg-warning text-dark" : "bg-danger")'>
+                                        @f.FlagType
+                                    </span>
+                                </td>
+                                <td>
+                                    @if (f.FlagType == FlagType.Listing && f.Listing != null)
+                                    {
+                                        <a href="/listings/@f.ListingId">@f.Listing.Title</a>
+                                    }
+                                    else if (f.FlaggedUser != null)
+                                    {
+                                        <span>@f.FlaggedUser.FullName (@f.FlaggedUser.Email)</span>
+                                    }
+                                </td>
+                                <td class="small">@f.Reason</td>
+                                <td class="small">@f.ReportedBy.FullName</td>
+                                <td class="small">@f.CreatedAt.ToString("dd MMM HH:mm")</td>
+                                <td>
+                                    <div class="d-flex gap-1 flex-wrap">
+                                        <button class="btn btn-sm btn-success"
+                                                @onclick="() => ResolveFlagActionTaken(f.Id)">
+                                            Take Action
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-secondary"
+                                                @onclick="() => ResolveFlagDismissed(f.Id)">
+                                            Dismiss
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+
+    <!-- LISTINGS -->
+    @if (_activeTab == "Listings")
+    {
+        @if (_allListings == null)
+        {
+            <div class="text-center"><div class="spinner-border spinner-border-sm"></div></div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr><th>Title</th><th>Seller</th><th>Price</th><th>Status</th><th>Posted</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var l in _allListings)
+                        {
+                            <tr class='@(l.Status == ListingStatus.Withdrawn ? "table-secondary" : "")'>
+                                <td><a href="/listings/@l.Id">@l.Title</a></td>
+                                <td class="small">@l.Seller.FullName</td>
+                                <td>R @l.Price.ToString("N0")</td>
+                                <td>
+                                    <span class='badge @(l.Status == ListingStatus.Available ? "bg-success" : "bg-secondary")'>
+                                        @l.Status
+                                    </span>
+                                </td>
+                                <td class="small">@l.CreatedAt.ToString("dd MMM yyyy")</td>
+                                <td>
+                                    @if (l.Status == ListingStatus.Available)
+                                    {
+                                        <button class="btn btn-sm btn-outline-danger"
+                                                @onclick="() => RemoveListing(l.Id)">
+                                            Remove
+                                        </button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+
+    <!-- USERS -->
+    @if (_activeTab == "Users")
+    {
+        @if (_allUsers == null)
+        {
+            <div class="text-center"><div class="spinner-border spinner-border-sm"></div></div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr><th>Name</th><th>Email</th><th>University</th><th>Trust</th><th>Badges</th><th>Status</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var u in _allUsers)
+                        {
+                            <tr class='@(!u.IsActive ? "table-secondary" : "")'>
+                                <td class="fw-semibold">@u.FullName</td>
+                                <td class="small">@u.Email</td>
+                                <td class="small">@(u.University ?? "—")</td>
+                                <td>
+                                    <span class="trust-badge">
+                                        <i class="bi bi-star-fill"></i>@u.CommunityTrustScore.ToString("F1")
+                                    </span>
+                                </td>
+                                <td>
+                                    @foreach (var b in u.Badges)
+                                    {
+                                        <span class="badge bg-warning text-dark me-1">@b.Badge</span>
+                                    }
+                                </td>
+                                <td>
+                                    <span class='badge @(u.IsActive ? "bg-success" : "bg-danger")'>
+                                        @(u.IsActive ? "Active" : "Suspended")
+                                    </span>
+                                </td>
+                                <td>
+                                    @if (u.IsActive)
+                                    {
+                                        <button class="btn btn-sm btn-outline-danger"
+                                                @onclick="() => DeactivateUser(u.Id)">
+                                            Suspend
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn btn-sm btn-outline-success"
+                                                @onclick="() => ReactivateUser(u.Id)">
+                                            Reactivate
+                                        </button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+}
+
+@code {
+    private AdminSummary? _summary;
+    private List<TextbookListing>? _allListings;
+    private List<ApplicationUser>? _allUsers;
+    private string _activeTab = "Flag Queue";
+    private string? _message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _summary = await AdminService.GetSummaryAsync();
+    }
+
+    private async Task SetTab(string tab)
+    {
+        _activeTab = tab;
+        if (tab == "Listings" && _allListings == null)
+            _allListings = await AdminService.GetAllListingsAsync();
+        if (tab == "Users" && _allUsers == null)
+            _allUsers = await AdminService.GetAllUsersAsync();
+    }
+
+    private async Task ResolveFlag(int flagId, FlagStatus resolution, string notes)
+    {
+        await AdminService.ResolveFlagAsync(flagId, resolution, notes);
+        _summary = await AdminService.GetSummaryAsync();
+        _message = $"Flag #{flagId} resolved as {resolution}.";
+    }
+
+    private Task ResolveFlagActionTaken(int flagId) =>
+        ResolveFlag(flagId, FlagStatus.ActionTaken, "Content removed.");
+
+    private Task ResolveFlagDismissed(int flagId) =>
+        ResolveFlag(flagId, FlagStatus.Dismissed, "No violation found.");
+
+    private async Task RemoveListing(int listingId)
+    {
+        await AdminService.DeleteListingAsync(listingId, "Admin moderation");
+        _allListings = await AdminService.GetAllListingsAsync();
+        _summary = await AdminService.GetSummaryAsync();
+        _message = "Listing has been removed.";
+    }
+
+    private async Task DeactivateUser(string userId)
+    {
+        await AdminService.DeactivateUserAsync(userId);
+        _allUsers = await AdminService.GetAllUsersAsync();
+        _message = "User account suspended.";
+    }
+
+    private async Task ReactivateUser(string userId)
+    {
+        await AdminService.ReactivateUserAsync(userId);
+        _allUsers = await AdminService.GetAllUsersAsync();
+        _message = "User account reactivated.";
+    }
+}

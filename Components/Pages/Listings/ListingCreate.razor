@@ -1,0 +1,128 @@
+@* ── ListingCreate.razor ── *@
+@page "/listings/create"
+@attribute [Authorize]
+@inject IListingService ListingService
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Post a Listing – SomaAfrika</PageTitle>
+
+<div class="row justify-content-center">
+    <div class="col-12 col-md-8 col-lg-6">
+        <h2 class="fw-bold mb-4">
+            <i class="bi bi-plus-circle me-2 text-soma-accent"></i>Post a Textbook Listing
+        </h2>
+
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <div class="alert alert-danger"><i class="bi bi-exclamation-triangle me-2"></i>@_error</div>
+        }
+
+        <EditForm Model="_listing" OnValidSubmit="Submit" class="card shadow-sm p-4">
+            <DataAnnotationsValidator />
+            <ValidationSummary class="text-danger" />
+
+            <div class="mb-3">
+                <label class="form-label fw-semibold">Title *</label>
+                <InputText class="form-control" @bind-Value="_listing.Title" placeholder="e.g. Introduction to Algorithms" />
+                <ValidationMessage For="() => _listing.Title" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-semibold">Author *</label>
+                <InputText class="form-control" @bind-Value="_listing.Author" />
+                <ValidationMessage For="() => _listing.Author" />
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-6">
+                    <label class="form-label fw-semibold">ISBN</label>
+                    <InputText class="form-control" @bind-Value="_listing.ISBN" placeholder="978…" />
+                </div>
+                <div class="col-6">
+                    <label class="form-label fw-semibold">Course Code</label>
+                    <InputText class="form-control" @bind-Value="_listing.CourseCode" placeholder="e.g. COMS3008" />
+                </div>
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-6">
+                    <label class="form-label fw-semibold">Condition *</label>
+                    <InputSelect class="form-select" @bind-Value="_listing.Condition">
+                        @foreach (var c in Enum.GetValues<BookCondition>())
+                        {
+                            <option value="@c">@c</option>
+                        }
+                    </InputSelect>
+                </div>
+                <div class="col-6">
+                    <label class="form-label fw-semibold">Price (R) *</label>
+                    <InputNumber class="form-control" @bind-Value="_listing.Price" min="1" />
+                    <ValidationMessage For="() => _listing.Price" />
+                </div>
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-semibold">Campus *</label>
+                <InputText class="form-control" @bind-Value="_listing.Campus" placeholder="e.g. East Campus" />
+                <ValidationMessage For="() => _listing.Campus" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-semibold">Image URL (optional)</label>
+                <InputText class="form-control" @bind-Value="_listing.ImageUrl" placeholder="https://…" />
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-semibold">Language of Instruction</label>
+                <select class="form-select" @bind="_listing.LanguageOfInstruction">
+                    <option value="English">English</option>
+                    <option value="Afrikaans">Afrikaans</option>
+                    <option value="isiZulu">isiZulu</option>
+                    <option value="Sesotho">Sesotho</option>
+                    <option value="Swahili">Swahili</option>
+                    <option value="Other">Other</option>
+                </select>
+                <div class="form-text">Helps buyers find books that match their course's language of delivery.</div>
+            </div>
+            <div class="mb-4">
+                <label class="form-label fw-semibold">Description</label>
+                <InputTextArea class="form-control" @bind-Value="_listing.Description" rows="4"
+                               placeholder="Describe the condition, edition, any highlights…" />
+            </div>
+
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-soma-accent px-4" disabled="@_submitting">
+                    @if (_submitting)
+                    {
+                        <span class="spinner-border spinner-border-sm me-2"></span>
+                    }
+                    Post Listing
+                </button>
+                <a href="/listings" class="btn btn-outline-secondary">Cancel</a>
+            </div>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    private TextbookListing _listing = new();
+    private bool _submitting;
+    private string? _error;
+
+    private async Task Submit()
+    {
+        _submitting = true;
+        _error = null;
+        try
+        {
+            var auth = await AuthState.GetAuthenticationStateAsync();
+            var userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value!;
+            _listing.SellerId = userId;
+            await ListingService.CreateAsync(_listing);
+            Nav.NavigateTo("/dashboard");
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+}

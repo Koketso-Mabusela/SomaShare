@@ -1,0 +1,145 @@
+@page "/listings/{ListingId:int}/offers"
+@attribute [Authorize]
+@inject IOfferService OfferService
+@inject IListingService ListingService
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Manage Offers – SomaAfrika</PageTitle>
+
+@if (_listing == null)
+{
+    <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+}
+else
+{
+    <div class="d-flex align-items-center mb-4 gap-3">
+        <a href="/dashboard" class="btn btn-outline-secondary btn-sm">← Back</a>
+        <div>
+            <h2 class="fw-bold mb-0">Offers for "@_listing.Title"</h2>
+            <small class="text-muted">Listed at R @_listing.Price.ToString("N2")</small>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(_message))
+    {
+        <div class="alert alert-success">@_message</div>
+    }
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <div class="alert alert-danger">@_error</div>
+    }
+
+    @if (!_offers.Any())
+    {
+        <div class="alert alert-info">No offers yet.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>Buyer</th><th>Trust</th><th>Offer</th><th>vs Asking</th>
+                        <th>Message</th><th>Date</th><th>Status</th><th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var o in _offers)
+                    {
+                        var diff = o.Amount - _listing.Price;
+                        <tr>
+                            <td class="fw-semibold">@o.Buyer.FullName</td>
+                            <td>
+                                <span class="trust-badge">
+                                    <i class="bi bi-star-fill"></i>
+                                    @o.Buyer.CommunityTrustScore.ToString("F1")
+                                </span>
+                            </td>
+                            <td class="fw-bold text-soma-accent">R @o.Amount.ToString("N0")</td>
+                            <td>
+                                <span class='@(diff >= 0 ? "text-success" : "text-danger")'>
+                                    @(diff >= 0 ? "+" : "")R @diff.ToString("N0")
+                                </span>
+                            </td>
+                            <td class="small text-muted" style="max-width:180px">
+                                @(string.IsNullOrEmpty(o.Message) ? "—" : o.Message)
+                            </td>
+                            <td>@o.CreatedAt.ToString("dd MMM")</td>
+                            <td>
+                                <span class="badge @GetBadge(o.Status)">@o.Status</span>
+                            </td>
+                            <td>
+                                @if (o.Status == OfferStatus.Pending)
+                                {
+                                    <div class="d-flex gap-1">
+                                        <button class="btn btn-sm btn-success"
+                                                @onclick="() => AcceptOffer(o.Id)">Accept</button>
+                                        <button class="btn btn-sm btn-outline-danger"
+                                                @onclick="() => RejectOffer(o.Id)">Reject</button>
+                                    </div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public int ListingId { get; set; }
+
+    private TextbookListing? _listing;
+    private List<Offer> _offers = new();
+    private string? _userId;
+    private string? _message;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        _userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        _listing = await ListingService.GetByIdAsync(ListingId);
+        if (_listing?.SellerId != _userId)
+        {
+            Nav.NavigateTo("/dashboard");
+            return;
+        }
+        _offers = await OfferService.GetOffersForListingAsync(ListingId);
+    }
+
+    private async Task AcceptOffer(int offerId)
+    {
+        _error = null;
+        try
+        {
+            await OfferService.AcceptOfferAsync(offerId, _userId!);
+            _message = "Offer accepted! A transaction has been created.";
+            _offers = await OfferService.GetOffersForListingAsync(ListingId);
+            _listing = await ListingService.GetByIdAsync(ListingId);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private async Task RejectOffer(int offerId)
+    {
+        _error = null;
+        try
+        {
+            await OfferService.RejectOfferAsync(offerId, _userId!);
+            _offers = await OfferService.GetOffersForListingAsync(ListingId);
+        }
+        catch (Exception ex) { _error = ex.Message; }
+    }
+
+    private static string GetBadge(OfferStatus s) => s switch
+    {
+        OfferStatus.Pending   => "bg-warning text-dark",
+        OfferStatus.Accepted  => "bg-success",
+        OfferStatus.Rejected  => "bg-danger",
+        OfferStatus.Withdrawn => "bg-secondary",
+        _ => "bg-light text-dark"
+    };
+}

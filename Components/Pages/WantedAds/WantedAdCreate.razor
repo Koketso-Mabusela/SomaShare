@@ -1,0 +1,87 @@
+@*  WantedAdCreate.razor *@
+@page "/wanted-ads/create"
+@attribute [Authorize]
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Post Wanted Ad – SomaAfrika</PageTitle>
+
+<div class="row justify-content-center">
+    <div class="col-12 col-md-8 col-lg-6">
+        <h2 class="fw-bold mb-4"><i class="bi bi-megaphone me-2 text-soma-accent"></i>Post a Wanted Ad</h2>
+
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <div class="alert alert-danger">@_error</div>
+        }
+
+        <EditForm Model="_ad" OnValidSubmit="Submit" class="card shadow-sm p-4">
+            <DataAnnotationsValidator />
+            <ValidationSummary class="text-danger" />
+
+            <div class="mb-3">
+                <label class="form-label fw-semibold">Book Title *</label>
+                <InputText class="form-control" @bind-Value="_ad.Title" />
+                <ValidationMessage For="() => _ad.Title" />
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-6">
+                    <label class="form-label fw-semibold">Author</label>
+                    <InputText class="form-control" @bind-Value="_ad.Author" />
+                </div>
+                <div class="col-6">
+                    <label class="form-label fw-semibold">Course Code</label>
+                    <InputText class="form-control" @bind-Value="_ad.CourseCode" />
+                </div>
+            </div>
+            <div class="row g-3 mb-3">
+                <div class="col-6">
+                    <label class="form-label fw-semibold">Max Budget (R)</label>
+                    <InputNumber class="form-control" @bind-Value="_ad.MaxBudget" />
+                </div>
+                <div class="col-6">
+                    <label class="form-label fw-semibold">Campus</label>
+                    <InputText class="form-control" @bind-Value="_ad.Campus" />
+                </div>
+            </div>
+            <div class="mb-4">
+                <label class="form-label fw-semibold">Description</label>
+                <InputTextArea class="form-control" @bind-Value="_ad.Description" rows="3"
+                               placeholder="Specify edition, urgency, etc." />
+            </div>
+
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-soma-accent px-4" disabled="@_submitting">
+                    @if (_submitting) { <span class="spinner-border spinner-border-sm me-2"></span> }
+                    Post Ad
+                </button>
+                <a href="/wanted-ads" class="btn btn-outline-secondary">Cancel</a>
+            </div>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    private WantedAd _ad = new();
+    private bool _submitting;
+    private string? _error;
+
+    private async Task Submit()
+    {
+        _submitting = true;
+        try
+        {
+            var auth = await AuthState.GetAuthenticationStateAsync();
+            _ad.BuyerId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value!;
+            Db.WantedAds.Add(_ad);
+            await Db.SaveChangesAsync();
+            Nav.NavigateTo("/wanted-ads");
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally { _submitting = false; }
+    }
+}

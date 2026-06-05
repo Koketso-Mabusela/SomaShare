@@ -1,0 +1,86 @@
+@* ── WantedAdIndex.razor ── *@
+@page "/wanted-ads"
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthState
+@inject LocalisationService Loc
+
+<PageTitle>@Loc.WantedAds – SomaAfrika</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2 class="fw-bold mb-0">@Loc.WantedAds</h2>
+    <AuthorizeView>
+        <Authorized>
+            <a href="/wanted-ads/create" class="btn btn-soma-accent">
+                <i class="bi bi-plus-lg me-1"></i>Post Wanted Ad
+            </a>
+        </Authorized>
+    </AuthorizeView>
+</div>
+
+@if (_ads == null)
+{
+    <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+}
+else if (!_ads.Any())
+{
+    <div class="alert alert-info text-center">
+        <i class="bi bi-megaphone me-2"></i>No wanted ads yet. Be the first to post one!
+    </div>
+}
+else
+{
+    <div class="row g-3">
+        @foreach (var ad in _ads)
+        {
+            <div class="col-12 col-md-6 col-lg-4">
+                <div class="card h-100 shadow-sm border-0">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between mb-2">
+                            <span class="badge bg-primary">@ad.Status</span>
+                            @if (ad.MaxBudget.HasValue)
+                            {
+                                <span class="fw-semibold text-soma-accent">Budget: R @ad.MaxBudget.Value.ToString("N0")</span>
+                            }
+                        </div>
+                        <h5 class="card-title fw-semibold">@ad.Title</h5>
+                        @if (!string.IsNullOrEmpty(ad.Author))
+                        {
+                            <p class="text-muted small mb-1">by @ad.Author</p>
+                        }
+                        @if (!string.IsNullOrEmpty(ad.CourseCode))
+                        {
+                            <span class="badge bg-secondary me-1">@ad.CourseCode</span>
+                        }
+                        @if (!string.IsNullOrEmpty(ad.Campus))
+                        {
+                            <small class="text-muted"><i class="bi bi-geo-alt me-1"></i>@ad.Campus</small>
+                        }
+                        @if (!string.IsNullOrEmpty(ad.Description))
+                        {
+                            <p class="card-text mt-2 small">@ad.Description</p>
+                        }
+                        <div class="mt-auto pt-2 d-flex justify-content-between align-items-center">
+                            <small class="text-muted">@ad.Buyer.FullName</small>
+                            <span class="trust-badge">
+                                <i class="bi bi-star-fill"></i>@ad.Buyer.CommunityTrustScore.ToString("F1")
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<WantedAd>? _ads;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ads = await Db.WantedAds
+            .Include(a => a.Buyer)
+            .Where(a => a.Status == WantedAdStatus.Open)
+            .OrderByDescending(a => a.CreatedAt)
+            .ToListAsync();
+    }
+}

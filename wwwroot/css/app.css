@@ -1,0 +1,102 @@
+/* SomaShare Global Styles */
+
+:root {
+    --soma-primary: #1a3c5e;
+    --soma-accent:  #f4a300;
+    --soma-light:   #f8f9fa;
+    --soma-success: #198754;
+    --soma-danger:  #dc3545;
+    --soma-text:    #212529;
+}
+
+/* Bootstrap colour overrides */
+.bg-soma-primary  { background-color: var(--soma-primary) !important; }
+.btn-soma-accent  { background-color: var(--soma-accent); color: #000; border: none; }
+.btn-soma-accent:hover { background-color: #d48f00; color: #000; }
+.text-soma-accent { color: var(--soma-accent) !important; }
+
+/* Navbar */
+.navbar-dark.bg-soma-primary .nav-link { color: rgba(255,255,255,.85); }
+.navbar-dark.bg-soma-primary .nav-link:hover,
+.navbar-dark.bg-soma-primary .nav-link.active { color: var(--soma-accent); }
+
+/* Cards */
+.listing-card {
+    transition: transform .15s ease, box-shadow .15s ease;
+    border: 1px solid #dee2e6;
+    border-radius: 10px;
+    overflow: hidden;
+}
+.listing-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 6px 20px rgba(0,0,0,.12);
+}
+.listing-card .card-img-top {
+    height: 180px;
+    object-fit: cover;
+    background: #e9ecef;
+}
+
+/* Trust Score badge */
+.trust-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: #fff3cd;
+    color: #856404;
+    border: 1px solid #ffc107;
+    border-radius: 999px;
+    padding: 2px 10px;
+    font-size: .82rem;
+    font-weight: 600;
+}
+.trust-badge .bi-star-fill { color: var(--soma-accent); }
+
+/* Condition badges */
+.badge-condition-New      { background: #198754; color: #fff; }
+.badge-condition-LikeNew  { background: #0d6efd; color: #fff; }
+.badge-condition-Good     { background: #0dcaf0; color: #000; }
+.badge-condition-Fair     { background: #ffc107; color: #000; }
+.badge-condition-Poor     { background: #dc3545; color: #fff; }
+
+/* Hero section */
+.hero-section {
+    background: linear-gradient(135deg, var(--soma-primary) 60%, #2a5f96);
+    color: #fff;
+    padding: 4rem 0 3rem;
+    border-radius: 0 0 20px 20px;
+}
+
+/* Alert toasts */
+.soma-alert {
+    position: fixed;
+    bottom: 1.5rem;
+    right: 1.5rem;
+    z-index: 1055;
+    min-width: 280px;
+    animation: slideIn .25s ease;
+}
+@keyframes slideIn {
+    from { transform: translateY(40px); opacity: 0; }
+    to   { transform: translateY(0);    opacity: 1; }
+}
+
+/* Dashboard stat cards */
+.stat-card {
+    border-left: 4px solid var(--soma-accent);
+    border-radius: 8px;
+    padding: 1.2rem;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(0,0,0,.07);
+}
+.stat-card .stat-number {
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--soma-primary);
+}
+
+/* Responsive */
+@media (max-width: 576px) {
+    .hero-section { padding: 2rem 0 1.5rem; }
+    .listing-card .card-img-top { height: 130px; }
+}

@@ -1,0 +1,109 @@
+@page "/"
+@inject IListingService ListingService
+@inject LocalisationService Loc
+@implements IDisposable
+
+<PageTitle>Soma Afrika – TextBook Bazaar</PageTitle>
+
+<!-- Hero -->
+<div class="hero-section mb-5">
+    <div class="container text-center">
+        <h1 class="display-5 fw-bold mb-2">
+            <i class="bi bi-book-half me-2 text-soma-accent"></i>TextBook Bazaar
+        </h1>
+        <p class="text-soma-accent mb-1 small fw-semibold">by Soma Afrika</p>
+        <p class="lead mb-4">
+            @Loc.T("Affordable textbooks. Trusted community. Your campus marketplace.",
+                   "Izincwadi ezingabizi. Umphakathi othembekile. Imakethe yakho yekhampasi.")
+        </p>
+        <div class="d-flex justify-content-center gap-3 flex-wrap">
+            <a href="/listings" class="btn btn-soma-accent btn-lg px-4">
+                <i class="bi bi-search me-2"></i>@Loc.Browse
+            </a>
+            <a href="/listings/create" class="btn btn-outline-light btn-lg px-4">
+                <i class="bi bi-plus-circle me-2"></i>@Loc.PostListing
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- Stats strip -->
+<div class="row g-3 mb-5 text-center">
+    <div class="col-6 col-md-3">
+        <div class="stat-card h-100">
+            <div class="stat-number">@totalListings</div>
+            <small class="text-muted">@Loc.T("Active Listings", "Izindawo Ezivulekile")</small>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="stat-card h-100">
+            <div class="stat-number text-soma-accent">R@avgPrice</div>
+            <small class="text-muted">@Loc.T("Average Price", "Intengo Ephakathi")</small>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="stat-card h-100">
+            <div class="stat-number">@Loc.T("3+", "3+")</div>
+            <small class="text-muted">@Loc.T("Universities", "Amanyuvesi")</small>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="stat-card h-100">
+            <div class="stat-number">100%</div>
+            <small class="text-muted">@Loc.T("Student-run", "Phethwe Ngabafundi")</small>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Listings -->
+<h2 class="fw-bold mb-4">
+    @Loc.T("Recent Listings", "Izindawo Zamuva")
+</h2>
+
+@if (_loading)
+{
+    <div class="text-center py-5">
+        <div class="spinner-border text-primary"></div>
+    </div>
+}
+else
+{
+    <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-4">
+        @foreach (var listing in _listings)
+        {
+            <div class="col">
+                <ListingCard Listing="listing" />
+            </div>
+        }
+    </div>
+    <div class="text-center mt-4">
+        <a href="/listings" class="btn btn-outline-primary px-5">
+            @Loc.T("View All Listings →", "Bona Izindawo Zonke →")
+        </a>
+    </div>
+}
+
+@code {
+    private List<TextbookListing> _listings = new();
+    private bool _loading = true;
+    private int totalListings;
+    private string avgPrice = "0";
+
+    protected override void OnInitialized()
+    {
+        Loc.OnLanguageChanged += StateHasChanged;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await ListingService.GetListingsAsync(new ListingFilterDto { PageSize = 8 });
+        _listings = result.Items;
+        totalListings = result.TotalCount;
+        avgPrice = _listings.Any()
+            ? Math.Round(_listings.Average(l => l.Price), 0).ToString("N0")
+            : "0";
+        _loading = false;
+    }
+
+    public void Dispose() => Loc.OnLanguageChanged -= StateHasChanged;
+}

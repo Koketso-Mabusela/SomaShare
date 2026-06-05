@@ -1,0 +1,98 @@
+@page "/safe-zones"
+@inject ApplicationDbContext Db
+@inject LocalisationService Loc
+
+<PageTitle>Safe Exchange Zones – Soma Afrika</PageTitle>
+
+<div class="d-flex align-items-center mb-4 gap-3">
+    <div>
+        <h2 class="fw-bold mb-0">
+            <i class="bi bi-shield-check me-2 text-success"></i>
+            @Loc.T("Safe Exchange Zones", "Izindawo Eziphephile Zokukhishana")
+        </h2>
+        <p class="text-muted mb-0">
+            @Loc.T(
+                "Campus-approved, well-lit public locations for safe textbook exchanges.",
+                "Izindawo zemphakathi ezikhanyiswayo ezikhethwe ikhampasi ukuze kushintshwane ngokuphepha."
+            )
+        </p>
+    </div>
+</div>
+
+<!-- Safety notice -->
+<div class="alert alert-warning d-flex align-items-start gap-3 mb-4">
+    <i class="bi bi-exclamation-triangle-fill fs-4 text-warning mt-1"></i>
+    <div>
+        <strong>@Loc.T("Safety First", "Ukuphepha Kuqala")</strong><br />
+        @Loc.T(
+            "Always meet at one of these designated zones. Never share your personal contact details until both parties have confirmed the meetup through the platform.",
+            "Hlangana ngaso sonke isikhathi kule ndawo ekhethiwe. Ungakwazisi okwakho kwakusho kokunye omunye wezinhlangothi ngaphambi kokuba bobabili banqume ukuhlangana ngesizinda."
+        )
+    </div>
+</div>
+
+@if (_zones == null)
+{
+    <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+}
+else if (!_zones.Any())
+{
+    <div class="alert alert-info">No safe exchange zones configured yet. Contact admin.</div>
+}
+else
+{
+    <!-- Group by campus -->
+    @foreach (var campusGroup in _zones.GroupBy(z => z.Campus))
+    {
+        <h4 class="fw-semibold mb-3 mt-4">
+            <i class="bi bi-building me-2 text-soma-accent"></i>@campusGroup.Key
+        </h4>
+        <div class="row g-3 mb-4">
+            @foreach (var zone in campusGroup)
+            {
+                <div class="col-12 col-md-6">
+                    <div class="card shadow-sm border-0 h-100">
+                        <div class="card-body">
+                            <div class="d-flex align-items-start gap-2">
+                                <i class="bi bi-geo-alt-fill text-success fs-4 mt-1"></i>
+                                <div>
+                                    <h5 class="fw-semibold mb-1">@zone.Name</h5>
+                                    @if (!string.IsNullOrEmpty(zone.Address))
+                                    {
+                                        <p class="text-muted small mb-1">
+                                            <i class="bi bi-map me-1"></i>@zone.Address
+                                        </p>
+                                    }
+                                    @if (!string.IsNullOrEmpty(zone.Description))
+                                    {
+                                        <p class="mb-2 small">@zone.Description</p>
+                                    }
+                                    @if (!string.IsNullOrEmpty(zone.SecurityContactNumber))
+                                    {
+                                        <div class="alert alert-danger py-1 px-2 mb-0 d-inline-flex align-items-center gap-2 small">
+                                            <i class="bi bi-telephone-fill"></i>
+                                            <strong>Campus Security:</strong> @zone.SecurityContactNumber
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    private List<SafeExchangeZone>? _zones;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _zones = await Db.SafeExchangeZones
+            .Where(z => z.IsActive)
+            .OrderBy(z => z.Campus)
+            .ThenBy(z => z.Name)
+            .ToListAsync();
+    }
+}

@@ -1,0 +1,151 @@
+@page "/listings/{Id:int}/edit"
+@attribute [Authorize]
+@inject IListingService ListingService
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Edit Listing – SomaShare</PageTitle>
+
+<div class="row justify-content-center">
+    <div class="col-12 col-md-8 col-lg-6">
+        <h2 class="fw-bold mb-4">
+            <i class="bi bi-pencil me-2 text-soma-accent"></i>Edit Listing
+        </h2>
+
+        @if (_loading)
+        {
+            <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+        }
+        else if (_listing == null)
+        {
+            <div class="alert alert-warning">Listing not found.</div>
+        }
+        else
+        {
+            @if (!string.IsNullOrEmpty(_error))
+            {
+                <div class="alert alert-danger"><i class="bi bi-exclamation-triangle me-2"></i>@_error</div>
+            }
+
+            <EditForm Model="_listing" OnValidSubmit="Submit" class="card shadow-sm p-4">
+                <DataAnnotationsValidator />
+                <ValidationSummary class="text-danger" />
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Title *</label>
+                    <InputText class="form-control" @bind-Value="_listing.Title" />
+                    <ValidationMessage For="() => _listing.Title" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Author *</label>
+                    <InputText class="form-control" @bind-Value="_listing.Author" />
+                    <ValidationMessage For="() => _listing.Author" />
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-6">
+                        <label class="form-label fw-semibold">ISBN</label>
+                        <InputText class="form-control" @bind-Value="_listing.ISBN" />
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label fw-semibold">Course Code</label>
+                        <InputText class="form-control" @bind-Value="_listing.CourseCode" />
+                    </div>
+                </div>
+                <div class="row g-3 mb-3">
+                    <div class="col-6">
+                        <label class="form-label fw-semibold">Condition *</label>
+                        <InputSelect class="form-select" @bind-Value="_listing.Condition">
+                            @foreach (var c in Enum.GetValues<BookCondition>())
+                            {
+                                <option value="@c">@c</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="col-6">
+                        <label class="form-label fw-semibold">Price (R) *</label>
+                        <InputNumber class="form-control" @bind-Value="_listing.Price" min="1" />
+                        <ValidationMessage For="() => _listing.Price" />
+                    </div>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Campus *</label>
+                    <InputText class="form-control" @bind-Value="_listing.Campus" />
+                    <ValidationMessage For="() => _listing.Campus" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Image URL (optional)</label>
+                    <InputText class="form-control" @bind-Value="_listing.ImageUrl" />
+                </div>
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Language of Instruction</label>
+                    <select class="form-select" @bind="_listing.LanguageOfInstruction">
+                        <option value="English">English</option>
+                        <option value="Afrikaans">Afrikaans</option>
+                        <option value="isiZulu">isiZulu</option>
+                        <option value="Sesotho">Sesotho</option>
+                        <option value="Swahili">Swahili</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+                <div class="mb-4">
+                    <label class="form-label fw-semibold">Description</label>
+                    <InputTextArea class="form-control" @bind-Value="_listing.Description" rows="4" />
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-soma-accent px-4" disabled="@_submitting">
+                        @if (_submitting)
+                        {
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                        }
+                        Save Changes
+                    </button>
+                    <a href="/listings/@Id" class="btn btn-outline-secondary">Cancel</a>
+                </div>
+            </EditForm>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private TextbookListing? _listing;
+    private bool _loading = true;
+    private bool _submitting;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        var userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        _listing = await ListingService.GetByIdAsync(Id);
+
+        // Security: only the seller can edit their own listing
+        if (_listing?.SellerId != userId)
+        {
+            Nav.NavigateTo("/dashboard");
+            return;
+        }
+        _loading = false;
+    }
+
+    private async Task Submit()
+    {
+        _submitting = true;
+        _error = null;
+        try
+        {
+            await ListingService.UpdateAsync(_listing!);
+            Nav.NavigateTo($"/listings/{Id}");
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+}

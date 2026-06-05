@@ -1,0 +1,309 @@
+@page "/dashboard"
+@attribute [Authorize]
+@inject IDashboardService DashboardService
+@inject IOfferService OfferService
+@inject ITransactionService TransactionService
+@inject AuthenticationStateProvider AuthState
+@inject LocalisationService Loc
+@implements IDisposable
+
+<PageTitle>@Loc.Dashboard – SomaAfrika</PageTitle>
+
+<h2 class="fw-bold mb-1">@Loc.Dashboard</h2>
+<p class="text-muted mb-4">
+    @Loc.T("Welcome back", "Wamukelekile") @((_summary != null) ? "" : ""),
+    <span class="fw-semibold">@_userName</span>
+</p>
+
+@if (_loading)
+{
+    <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+}
+else if (_summary != null)
+{
+    <!-- Stat cards -->
+    <div class="row g-3 mb-5">
+        <div class="col-6 col-md-3">
+            <div class="stat-card">
+                <div class="stat-number">@_summary.ActiveListings</div>
+                <small class="text-muted">@Loc.T("Active Listings","Izindawo Ezivulekile")</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="stat-card">
+                <div class="stat-number">@_summary.PendingOffers</div>
+                <small class="text-muted">@Loc.T("Pending Offers","Iminikelo Elindile")</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="stat-card">
+                <div class="stat-number">@_summary.PendingTransactions</div>
+                <small class="text-muted">@Loc.T("Transactions","Izinhlawulo")</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="stat-card">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="stat-number">@_summary.AverageRating.ToString("F1")</div>
+                    <i class="bi bi-star-fill text-soma-accent fs-4"></i>
+                </div>
+                <small class="text-muted">@Loc.TrustScore</small>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabs -->
+    <ul class="nav nav-tabs mb-4" id="dashTabs">
+        @foreach (var tab in _tabs)
+        {
+            var t = tab;
+            <li class="nav-item">
+                <button class='nav-link @(_activeTab == t ? "active fw-semibold" : "")' @onclick="() => _activeTab = t">
+                    @Loc.T(t, t)
+                </button>
+            </li>
+        }
+    </ul>
+
+    <!-- My Listings -->
+    @if (_activeTab == "My Listings")
+    {
+        @if (!_summary.MyListings.Any())
+        {
+            <p class="text-muted">@Loc.T("No listings yet.","Awukho amabhizinisi.")</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Title</th><th>Price</th><th>Condition</th><th>Status</th><th>Offers</th><th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var l in _summary.MyListings)
+                        {
+                            <tr>
+                                <td class="fw-semibold">@l.Title</td>
+                                <td>R @l.Price.ToString("N0")</td>
+                                <td><span class="badge badge-condition-@l.Condition">@l.Condition</span></td>
+                                <td>
+                                    <span class='badge @(l.Status == ListingStatus.Available ? "bg-success" : "bg-secondary")'>
+                                        @l.Status
+                                    </span>
+                                </td>
+                                <td>@l.Offers.Count</td>
+                                <td>
+                                    <a href="/listings/@l.Id" class="btn btn-sm btn-outline-primary me-1">View</a>
+                                    @if (l.Status == ListingStatus.Available && l.Offers.Any(o => o.Status == OfferStatus.Pending))
+                                    {
+                                        <a href="/listings/@l.Id/offers" class="btn btn-sm btn-soma-accent">
+                                            Review Offers (@l.Offers.Count(o => o.Status == OfferStatus.Pending))
+                                        </a>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+
+    <!-- My Offers -->
+    @if (_activeTab == "My Offers")
+    {
+        @if (!_summary.MyOffers.Any())
+        {
+            <p class="text-muted">@Loc.T("No offers made yet.","Akukho minikelo.")</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr><th>Book</th><th>My Offer</th><th>Status</th><th>Date</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var o in _summary.MyOffers)
+                        {
+                            <tr>
+                                <td class="fw-semibold">@o.Listing.Title</td>
+                                <td>R @o.Amount.ToString("N0")</td>
+                                <td>
+                                    <span class="badge @GetOfferBadge(o.Status)">@o.Status</span>
+                                </td>
+                                <td>@o.CreatedAt.ToString("dd MMM")</td>
+                                <td>
+                                    @if (o.Status == OfferStatus.Pending)
+                                    {
+                                        <button class="btn btn-sm btn-outline-danger"
+                                                @onclick="() => WithdrawOffer(o.Id)">
+                                            Withdraw
+                                        </button>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+
+    <!-- My Transactions -->
+    @if (_activeTab == "My Transactions")
+    {
+        @if (!_summary.MyTransactions.Any())
+        {
+            <p class="text-muted">@Loc.T("No transactions yet.","Azikho izinhlawulo.")</p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-hover align-middle">
+                    <thead class="table-light">
+                        <tr><th>Book</th><th>Amount</th><th>Role</th><th>Payment</th><th>Status</th><th></th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var t in _summary.MyTransactions)
+                        {
+                            <tr>
+                                <td class="fw-semibold">@t.Offer.Listing.Title</td>
+                                <td>R @t.Amount.ToString("N0")</td>
+                                <td>
+                                    <span class='badge @(t.BuyerId == _userId ? "bg-info text-dark" : "bg-primary")'>
+                                        @(t.BuyerId == _userId ? "Buyer" : "Seller")
+                                    </span>
+                                </td>
+                                <td>
+                                    @if (t.PaymentMethod == PaymentMethod.CashOnMeetup)
+                                    {
+                                        <span class="badge bg-warning text-dark">
+                                            <i class="bi bi-people me-1"></i>Cash on Meetup
+                                        </span>
+                                    }
+                                    else { <span>@t.PaymentMethod</span> }
+                                </td>
+                                <td>
+                                    <span class="badge @GetTxBadge(t.Status)">@t.Status</span>
+                                </td>
+                                <td class="d-flex gap-1">
+                                    @if (t.Status == TransactionStatus.Pending)
+                                    {
+                                        <button class="btn btn-sm btn-success"
+                                                @onclick="() => CompleteTransaction(t.Id)">
+                                            ✓ Complete
+                                        </button>
+                                        <button class="btn btn-sm btn-outline-danger"
+                                                @onclick="() => CancelTransaction(t.Id)">
+                                            Cancel
+                                        </button>
+                                    }
+                                    @if (t.Status == TransactionStatus.Completed && t.Review == null)
+                                    {
+                                        <a href="/transactions/@t.Id/review" class="btn btn-sm btn-outline-warning">
+                                            Leave Review
+                                        </a>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+
+    <!-- My Reviews -->
+    @if (_activeTab == "My Reviews")
+    {
+        @if (!_summary.MyReviews.Any())
+        {
+            <p class="text-muted">@Loc.T("No reviews yet.","Azikho izibuyekezo.")</p>
+        }
+        else
+        {
+            @foreach (var r in _summary.MyReviews)
+            {
+                <div class="card mb-3 shadow-sm">
+                    <div class="card-body">
+                        <div class="d-flex align-items-center gap-2 mb-2">
+                            <strong>@r.Reviewer.FullName</strong>
+                            <span class="ms-auto text-muted small">@r.CreatedAt.ToString("dd MMM yyyy")</span>
+                        </div>
+                        <div class="mb-1">
+                            @for (int i = 1; i <= 5; i++)
+                            {
+                                <i class='bi @(i <= r.Rating ? "bi-star-fill text-warning" : "bi-star text-muted")'></i>
+                            }
+                        </div>
+                        @if (!string.IsNullOrEmpty(r.Comment))
+                        {
+                            <p class="mb-0">@r.Comment</p>
+                        }
+                    </div>
+                </div>
+            }
+        }
+    }
+}
+
+@code {
+    private DashboardSummary? _summary;
+    private bool _loading = true;
+    private string? _userId;
+    private string? _userName;
+    private string _activeTab = "My Listings";
+    private readonly string[] _tabs = { "My Listings", "My Offers", "My Transactions", "My Reviews" };
+
+    protected override void OnInitialized() => Loc.OnLanguageChanged += StateHasChanged;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        _userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value!;
+        _userName = auth.User.Identity?.Name?.Split('@')[0];
+        _summary = await DashboardService.GetSummaryAsync(_userId!);
+        _loading = false;
+    }
+
+    private async Task WithdrawOffer(int offerId)
+    {
+        await OfferService.WithdrawOfferAsync(offerId, _userId!);
+        _summary = await DashboardService.GetSummaryAsync(_userId!);
+    }
+
+    private async Task CompleteTransaction(int txId)
+    {
+        await TransactionService.CompleteTransactionAsync(txId, _userId!, null);
+        _summary = await DashboardService.GetSummaryAsync(_userId!);
+    }
+
+    private async Task CancelTransaction(int txId)
+    {
+        await TransactionService.CancelTransactionAsync(txId, _userId!);
+        _summary = await DashboardService.GetSummaryAsync(_userId!);
+    }
+
+    private static string GetOfferBadge(OfferStatus s) => s switch
+    {
+        OfferStatus.Pending   => "bg-warning text-dark",
+        OfferStatus.Accepted  => "bg-success",
+        OfferStatus.Rejected  => "bg-danger",
+        OfferStatus.Withdrawn => "bg-secondary",
+        _ => "bg-light text-dark"
+    };
+
+    private static string GetTxBadge(TransactionStatus s) => s switch
+    {
+        TransactionStatus.Pending   => "bg-warning text-dark",
+        TransactionStatus.Completed => "bg-success",
+        TransactionStatus.Cancelled => "bg-danger",
+        TransactionStatus.Disputed  => "bg-danger",
+        _ => "bg-light text-dark"
+    };
+
+    public void Dispose() => Loc.OnLanguageChanged -= StateHasChanged;
+}

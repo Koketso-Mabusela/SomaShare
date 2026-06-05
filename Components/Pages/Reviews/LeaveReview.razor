@@ -1,0 +1,91 @@
+@page "/transactions/{Id:int}/review"
+@attribute [Authorize]
+@inject IReviewService ReviewService
+@inject ITransactionService TransactionService
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+
+<PageTitle>Leave a Review</PageTitle>
+
+<div class="row justify-content-center">
+    <div class="col-12 col-md-7 col-lg-5">
+        <h2 class="fw-bold mb-4"><i class="bi bi-star me-2 text-soma-accent"></i>Leave a Review</h2>
+
+        @if (_tx == null)
+        {
+            <div class="alert alert-warning">Transaction not found or already reviewed.</div>
+        }
+        else
+        {
+            <div class="card shadow-sm p-4">
+                <p class="mb-1 text-muted">Reviewing exchange for:</p>
+                <h5 class="fw-semibold mb-3">@_tx.Offer.Listing.Title</h5>
+
+                @if (!string.IsNullOrEmpty(_error))
+                {
+                    <div class="alert alert-danger">@_error</div>
+                }
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold">Rating *</label>
+                    <div class="d-flex gap-2 fs-3">
+                        @for (int i = 1; i <= 5; i++)
+                        {
+                            var star = i;
+                            <i class='bi @(star <= _rating ? "bi-star-fill text-warning" : "bi-star text-muted")'
+                               style="cursor:pointer" @onclick="() => _rating = star"></i>
+                        }
+                    </div>
+                </div>
+                <div class="mb-4">
+                    <label class="form-label fw-semibold">Comment (optional)</label>
+                    <textarea class="form-control" @bind="_comment" rows="4"
+                              placeholder="Was the book as described? How was the meetup?"></textarea>
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button class="btn btn-soma-accent px-4" @onclick="Submit" disabled="@(_submitting || _rating == 0)">
+                        @if (_submitting) { <span class="spinner-border spinner-border-sm me-2"></span> }
+                        Submit Review
+                    </button>
+                    <a href="/dashboard" class="btn btn-outline-secondary">Skip</a>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private Transaction? _tx;
+    private int _rating;
+    private string? _comment;
+    private bool _submitting;
+    private string? _error;
+    private string? _userId;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        _userId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        _tx = await TransactionService.GetByIdAsync(Id);
+        if (_tx?.Review != null) _tx = null; // already reviewed
+    }
+
+    private async Task Submit()
+    {
+        if (_rating == 0) return;
+        _submitting = true;
+        try
+        {
+            await ReviewService.CreateAsync(Id, _userId!, _rating, _comment);
+            Nav.NavigateTo("/dashboard");
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally { _submitting = false; }
+    }
+}

@@ -1,0 +1,314 @@
+@page "/listings/{Id:int}"
+@inject IListingService ListingService
+@inject IOfferService OfferService
+@inject IFlagService FlagService
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+@inject LocalisationService Loc
+
+<PageTitle>@(_listing?.Title ?? "Listing") – SomaAfrika</PageTitle>
+
+@if (_loading)
+{
+    <div class="text-center py-5"><div class="spinner-border text-primary"></div></div>
+}
+else if (_listing == null)
+{
+    <div class="alert alert-warning">Listing not found.</div>
+}
+else
+{
+    <nav aria-label="breadcrumb" class="mb-3">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="/listings">Listings</a></li>
+            <li class="breadcrumb-item active">@_listing.Title</li>
+        </ol>
+    </nav>
+
+    <div class="row g-4">
+        <!-- Image / Info -->
+        <div class="col-12 col-md-5">
+            <div class="card shadow-sm h-100 d-flex align-items-center justify-content-center p-4"
+                 style="min-height:300px; background:#f8f9fa">
+                @if (!string.IsNullOrEmpty(_listing.ImageUrl))
+                {
+                    <img src="@_listing.ImageUrl" alt="@_listing.Title"
+                         class="img-fluid rounded" style="max-height:350px" />
+                }
+                else
+                {
+                    <i class="bi bi-book text-secondary" style="font-size:6rem"></i>
+                }
+            </div>
+        </div>
+
+        <!-- Details -->
+        <div class="col-12 col-md-7">
+            <span class="badge badge-condition-@_listing.Condition.ToString() mb-2">@_listing.Condition</span>
+            <h2 class="fw-bold">@_listing.Title</h2>
+            <p class="text-muted mb-1">by @_listing.Author</p>
+
+            @if (!string.IsNullOrEmpty(_listing.CourseCode))
+            {
+                <span class="badge bg-secondary me-2">@_listing.CourseCode</span>
+            }
+            @if (!string.IsNullOrEmpty(_listing.ISBN))
+            {
+                <span class="badge bg-light text-dark border">ISBN: @_listing.ISBN</span>
+            }
+            @if (!string.IsNullOrEmpty(_listing.LanguageOfInstruction))
+            {
+                <span class="badge bg-info text-dark ms-1">
+                    <i class="bi bi-translate me-1"></i>@_listing.LanguageOfInstruction
+                </span>
+            }
+
+            <h3 class="text-soma-accent fw-bold mt-3">R @_listing.Price.ToString("N2")</h3>
+
+            <div class="d-flex align-items-center gap-3 mb-3">
+                <small class="text-muted"><i class="bi bi-geo-alt me-1"></i>@_listing.Campus</small>
+                <small class="text-muted">
+                    <i class="bi bi-calendar me-1"></i>@_listing.CreatedAt.ToString("dd MMM yyyy")
+                </small>
+            </div>
+
+            @if (!string.IsNullOrEmpty(_listing.Description))
+            {
+                <p class="mb-3">@_listing.Description</p>
+            }
+
+            <!-- Seller card with badges -->
+            <div class="card bg-light p-3 mb-3">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="bg-secondary rounded-circle d-flex align-items-center justify-content-center text-white"
+                         style="width:44px;height:44px;font-size:1.2rem">
+                        @_listing.Seller.FirstName[0]
+                    </div>
+                    <div>
+                        <div class="fw-semibold">@_listing.Seller.FullName</div>
+                        <span class="trust-badge">
+                            <i class="bi bi-star-fill"></i>
+                            @Loc.TrustScore: @_listing.Seller.CommunityTrustScore.ToString("F1")
+                        </span>
+                        @foreach (var badge in _listing.Seller.Badges)
+                        {
+                            <span class="badge bg-warning text-dark ms-1 small">
+                                <i class="bi bi-award me-1"></i>@badge.Badge
+                            </span>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            @if (_listing.Status == ListingStatus.Available)
+            {
+                <AuthorizeView>
+                    <Authorized>
+                        @if (_listing.SellerId != _currentUserId)
+                        {
+                            <button class="btn btn-soma-accent me-2" @onclick="() => _showOffer = true">
+                                <i class="bi bi-chat-dots me-2"></i>@Loc.MakeOffer
+                            </button>
+                            <button class="btn btn-outline-danger btn-sm ms-1" @onclick="() => _showFlag = true">
+                                <i class="bi bi-flag me-1"></i>Report
+                            </button>
+                        }
+                        else
+                        {
+                            <a href="/listings/@_listing.Id/edit" class="btn btn-outline-primary me-2">
+                                <i class="bi bi-pencil me-1"></i>Edit
+                            </a>
+                            <button class="btn btn-outline-danger" @onclick="DeleteListing">
+                                <i class="bi bi-trash me-1"></i>Withdraw
+                            </button>
+                        }
+                        <button class="btn btn-outline-secondary ms-2"
+                                @onclick="() => ListingService.ToggleSaveAsync(_currentUserId!, _listing.Id)">
+                            <i class="bi bi-bookmark me-1"></i>@Loc.SaveListing
+                        </button>
+                    </Authorized>
+                    <NotAuthorized>
+                        <a href="/login" class="btn btn-soma-accent">@Loc.Login to Make an Offer</a>
+                    </NotAuthorized>
+                </AuthorizeView>
+            }
+            else
+            {
+                <span class="badge bg-secondary fs-6">@_listing.Status</span>
+            }
+        </div>
+    </div>
+
+    <!-- Offer modal -->
+    @if (_showOffer)
+    {
+        <div class="modal show d-block" tabindex="-1" style="background:rgba(0,0,0,.5)">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title">@Loc.MakeOffer</h5>
+                        <button class="btn-close" @onclick="() => _showOffer = false"></button>
+                    </div>
+                    <div class="modal-body">
+                        @if (!string.IsNullOrEmpty(_offerError))
+                        {
+                            <div class="alert alert-danger">@_offerError</div>
+                        }
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Your Offer (R)</label>
+                            <input type="number" class="form-control" @bind="_offerAmount"
+                                   min="1" max="100000" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Message (optional)</label>
+                            <textarea class="form-control" @bind="_offerMessage" rows="3"
+                                      placeholder="I can meet at the library..."></textarea>
+                        </div>
+                        <!-- Africanisation: Cash on Meetup note -->
+                        <div class="alert alert-warning py-2 mb-0">
+                            <i class="bi bi-people me-2"></i>
+                            <strong>@Loc.CashOnMeetup:</strong>
+                            @Loc.T(" Meet in a public campus location for a safe exchange.",
+                                   " Hlangana endaweni evulekile yekhampasi ukuze kushintshwe ngokuphepha.")
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn btn-outline-secondary" @onclick="() => _showOffer = false">Cancel</button>
+                        <button class="btn btn-soma-accent" @onclick="SubmitOffer" disabled="@_submittingOffer">
+                            @if (_submittingOffer)
+                            {
+                                <span class="spinner-border spinner-border-sm me-2"></span>
+                            }
+                            Submit Offer
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (_offerSuccess)
+    {
+        <div class="soma-alert alert alert-success shadow">
+            <i class="bi bi-check-circle me-2"></i>Offer submitted successfully!
+        </div>
+    }
+
+    @if (_flagSuccess)
+    {
+        <div class="soma-alert alert alert-warning shadow">
+            <i class="bi bi-flag me-2"></i>Thank you. This listing has been reported for admin review.
+        </div>
+    }
+
+    <!-- Flag modal -->
+    @if (_showFlag)
+    {
+        <div class="modal show d-block" tabindex="-1" style="background:rgba(0,0,0,.5)">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title"><i class="bi bi-flag me-2 text-danger"></i>Report This Listing</h5>
+                        <button class="btn-close" @onclick="() => _showFlag = false"></button>
+                    </div>
+                    <div class="modal-body">
+                        @if (!string.IsNullOrEmpty(_flagError))
+                        {
+                            <div class="alert alert-danger">@_flagError</div>
+                        }
+                        <p class="text-muted small">
+                            All reports enter an admin review queue within 24 hours.
+                            Misuse of the reporting system may result in account suspension.
+                        </p>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Reason for reporting *</label>
+                            <select class="form-select mb-2" @bind="_flagReason">
+                                <option value="">-- Select a reason --</option>
+                                <option value="Fake or incorrect listing">Fake or incorrect listing</option>
+                                <option value="Inappropriate content">Inappropriate content</option>
+                                <option value="Price gouging / scam">Price gouging / scam</option>
+                                <option value="Item already sold">Item already sold</option>
+                                <option value="Other">Other</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button class="btn btn-outline-secondary" @onclick="() => _showFlag = false">Cancel</button>
+                        <button class="btn btn-danger" @onclick="SubmitFlag">Submit Report</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private TextbookListing? _listing;
+    private bool _loading = true;
+    private bool _showOffer;
+    private decimal _offerAmount;
+    private string? _offerMessage;
+    private string? _offerError;
+    private bool _submittingOffer;
+    private bool _offerSuccess;
+    private string? _currentUserId;
+    private bool _showFlag;
+    private string _flagReason = "";
+    private string? _flagError;
+    private bool _flagSuccess;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _listing = await ListingService.GetByIdAsync(Id);
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        _currentUserId = auth.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (_listing != null)
+            _offerAmount = _listing.Price;
+        _loading = false;
+    }
+
+    private async Task SubmitOffer()
+    {
+        _submittingOffer = true;
+        _offerError = null;
+        try
+        {
+            await OfferService.MakeOfferAsync(Id, _currentUserId!, _offerAmount, _offerMessage);
+            _showOffer = false;
+            _offerSuccess = true;
+            await Task.Delay(3000);
+            _offerSuccess = false;
+        }
+        catch (Exception ex)
+        {
+            _offerError = ex.Message;
+        }
+        finally
+        {
+            _submittingOffer = false;
+        }
+    }
+
+    private async Task DeleteListing()
+    {
+        await ListingService.DeleteAsync(Id, _currentUserId!);
+        Nav.NavigateTo("/dashboard");
+    }
+
+    private async Task SubmitFlag()
+    {
+        _flagError = null;
+        if (string.IsNullOrWhiteSpace(_flagReason)) { _flagError = "Please provide a reason."; return; }
+        try
+        {
+            await FlagService.FlagListingAsync(Id, _currentUserId!, _flagReason);
+            _showFlag = false;
+            _flagSuccess = true;
+            await Task.Delay(3000);
+            _flagSuccess = false;
+        }
+        catch (Exception ex) { _flagError = ex.Message; }
+    }
+}
